@@ -878,6 +878,9 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #if defined(BACKLIGHT_BTN)
   backlight_btn.begin();
 #endif
+#ifdef UI_HAS_KEIMESH_KEYPAD
+  keypad.begin(Wire);
+#endif
 
   _node_prefs = node_prefs;
   _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
@@ -1117,7 +1120,7 @@ void UITask::loop() {
   if (ev == BUTTON_EVENT_CLICK) {
     c = checkDisplayOn(KEY_ENTER);
   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
-    display.turnOff(true);
+    if (_display != NULL) _display->turnOff(true);
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
     c = handleDoubleClick(KEY_SELECT);
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
@@ -1143,6 +1146,12 @@ void UITask::loop() {
     } else if (rotaryEv == RotaryInputEvent::Prev) {
       c = checkDisplayOn(KEY_PREV);
     }
+  }
+#endif
+#ifdef UI_HAS_KEIMESH_KEYPAD
+  if (c == 0 && millis() >= _next_keypad_poll) {
+    _next_keypad_poll = millis() + 20;
+    c = readKeypad();
   }
 #endif
 #if defined(PIN_USER_BTN_ANA)
@@ -1204,7 +1213,9 @@ void UITask::loop() {
 #endif
 
   if (c != 0 && curr) {
-    curr->handleInput(c);
+    if (!curr->handleInput(c) && c == KEY_CANCEL && curr != home) {
+      gotoHomeScreen();   // unhandled Esc backs out to the home screen
+    }
     _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;   // extend auto-off timer
     _next_refresh = 100;  // trigger refresh
   }
@@ -1285,6 +1296,27 @@ void UITask::loop() {
   }
 #endif
 }
+
+#ifdef UI_HAS_KEIMESH_KEYPAD
+// Maps the keypad's held-key navigation codes onto UI keys. Typed characters have
+// nowhere to go yet, so they only wake the display.
+char UITask::readKeypad() {
+  uint8_t key;
+  if (!keypad.readKey(key)) return 0;
+
+  char c = 0;
+  switch (key) {
+    case KeiMeshKeypad::CODE_LEFT:      c = KEY_LEFT; break;
+    case KeiMeshKeypad::CODE_RIGHT:     c = KEY_RIGHT; break;
+    case KeiMeshKeypad::CODE_UP:        c = KEY_PREV; break;
+    case KeiMeshKeypad::CODE_DOWN:      c = KEY_NEXT; break;
+    case KeiMeshKeypad::CODE_ENTER:     c = KEY_ENTER; break;
+    case KeiMeshKeypad::CODE_ESC:
+    case KeiMeshKeypad::CODE_BACKSPACE: c = KEY_CANCEL; break;
+  }
+  return checkDisplayOn(c);
+}
+#endif
 
 char UITask::checkDisplayOn(char c) {
   if (_display != NULL) {

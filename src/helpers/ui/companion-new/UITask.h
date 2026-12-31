@@ -79,6 +79,10 @@ class UITask : public AbstractUITask {
   bool _locked = false;
   unsigned long _unlock_until = 0;
 #endif
+#ifdef UI_HAS_KEIMESH_KEYPAD
+  unsigned long _next_keypad_poll = 0;
+  char readKeypad();
+#endif
 
   UIScreen* splash;
   UIScreen* home;
